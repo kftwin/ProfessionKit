@@ -860,6 +860,7 @@ function UI.Build()
         addon.Closed()
     end)
     addon.Gamepad.Attach(frame)
+    addon.API.Attach(frame)
 end
 
 function UI.MakeItemRow(parent, x, y)

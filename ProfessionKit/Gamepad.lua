@@ -105,6 +105,17 @@ local actions = {
     PADBACK = function() UI.showUnlearned:Click() end,
 }
 
+-- Buttons other addons may claim through ProfessionKit_API.AddGamepadAction: only ones ProfessionKit leaves free.
+local freeButtons = {PADLSTICK = "L3", PADRSTICK = "R3"}
+local freeLetters = {PADLSTICK = "LS", PADRSTICK = "RS"}
+Gamepad.extra = {}
+
+function Gamepad.AddAction(button, label, fn)
+    if not freeButtons[button] or Gamepad.extra[button] or type(fn) ~= "function" then return false end
+    Gamepad.extra[button] = {label = tostring(label or ""), fn = fn}
+    return true
+end
+
 -- Passing input on can't be changed in combat, so it is only ever switched off for the length of one
 -- handled press, and switched back on at release and when combat starts.
 local function PassInputOn(catcher, pass)
@@ -113,7 +124,7 @@ end
 
 function Gamepad.ButtonDown(catcher, button)
     -- In combat the controller belongs to the player; pass every button on.
-    local action = not InCombatLockdown() and actions[button]
+    local action = not InCombatLockdown() and (actions[button] or Gamepad.extra[button] and Gamepad.extra[button].fn)
     PassInputOn(catcher, not action)
     if not action then return end
     Gamepad.ShowHints(true)
@@ -145,6 +156,20 @@ function Gamepad.ShowHints(show)
         hints.label:SetText(("%s Create   %s Create all   %s Pin   %s Close   D-pad Recipe / Quantity   %s %s Profession   %s %s Sort   %s Unlearned"):format(
             names.PAD1, names.PAD3, names.PAD4, names.PAD2, names.PADLSHOULDER, names.PADRSHOULDER,
             names.PADLTRIGGER, names.PADRTRIGGER, names.PADBACK))
+        -- Actions other addons added get a second line, so the first never gets cut off.
+        local extras = {}
+        for _, button in ipairs({"PADLSTICK", "PADRSTICK"}) do
+            local extra = Gamepad.extra[button]
+            if extra then
+                local name = (LabelStyle() == "Shapes" and freeButtons or freeLetters)[button]
+                extras[#extras + 1] = ("%s %s"):format(name, extra.label)
+            end
+        end
+        hints.extra:SetText(table.concat(extras, "   "))
+        hints.extra:SetShown(#extras > 0)
+        hints:SetHeight(#extras > 0 and 42 or 26)
+        hints.label:ClearAllPoints()
+        hints.label:SetPoint("TOP", hints, "TOP", 0, -6)
     end
     hints:SetShown(show and true or false)
 end
@@ -175,6 +200,12 @@ function Gamepad.Attach(frame)
     hints.label:SetSize(frame:GetWidth() - 16, 14)
     hints.label:SetJustifyH("CENTER")
     hints.label:SetWordWrap(false)
+    hints.extra = hints:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
+    hints.extra:SetPoint("TOP", hints.label, "BOTTOM", 0, -2)
+    hints.extra:SetSize(frame:GetWidth() - 16, 14)
+    hints.extra:SetJustifyH("CENTER")
+    hints.extra:SetWordWrap(false)
+    hints.extra:Hide()
     hints:Hide()
     frame:HookScript("OnShow", function()
         catcher.held, Gamepad.pressed = nil, nil

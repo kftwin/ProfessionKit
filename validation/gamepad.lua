@@ -86,5 +86,35 @@ harness.Pad(pad, "PADDDOWN")
 harness.Check("Controller buttons do nothing in the window during combat", addon.state.selected == before)
 harness.combat = false
 
+-- ProfessionKit_API: what another addon (PadSmith) reads and adds.
+local API = ProfessionKit_API
+local events = {}
+API.RegisterCallback(function(event) events[#events + 1] = event end)
+API.RegisterCallback(function() error("another addon's bug") end)
+addon.state.selected = 2657; UI.RefreshList(true)
+UI.quantity:SetText("3")
+local selection = API.GetSelection()
+harness.Check("The API reports the selected recipe, its quantity and materials per craft", selection and selection.id == 2657
+    and selection.quantity == 3 and #selection.reagents > 0 and selection.reagents[1][2] > 0 and API.GetFrame() == UI.frame,
+    selection and (selection.id .. " x" .. selection.quantity))
+harness.Check("Changing recipe or quantity tells registered addons, even when one of them errors", #events > 0
+    and events[#events] == "selection" and UI.frame:IsShown())
+harness.Check("Addons may only claim the free stick buttons", API.AddGamepadAction("PAD1", "Steal", function() end) == false
+    and API.AddGamepadAction("PADLSTICK", "Add to PadSmith", function() events[#events + 1] = "L3" end) == true
+    and API.AddGamepadAction("PADLSTICK", "Again", function() end) == false)
+local function Saw(name, from) for index = from, #events do if events[index] == name then return true end end end
+local mark = #events + 1
+propagated = Press("PADLSTICK")
+harness.Check("L3 runs the added action and keeps the button from the game", Saw("L3", mark) and propagated == false)
+harness.Check("The controls strip lists the added action on its own line", addon.Gamepad.hints.extra:IsShown()
+    and addon.Gamepad.hints.extra:GetText():find("Add to PadSmith", 1, true) ~= nil
+    and addon.Gamepad.hints.label:GetText():find("A Create", 1, true) ~= nil)
+harness.combat = true
+local count = #events
+harness.Pad(pad, "PADLSTICK")
+harness.Check("An added action never runs in combat", not Saw("L3", count + 1))
+harness.combat = false
+
 Press("PAD2")
 harness.Check("Circle closes the window", not UI.frame:IsShown())
+harness.Check("Closing tells registered addons and the API stops reporting a selection", Saw("hide", count + 1) and API.GetSelection() == nil)
